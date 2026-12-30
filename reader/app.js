@@ -439,12 +439,23 @@ function computeFitScale() {
 }
 
 function layoutPage(page) {
-  const width = Math.max(1, Math.round(page.size.width * state.scale));
-  const height = Math.max(1, Math.round(page.size.height * state.scale));
-  page.el.style.width = `${width}px`;
-  page.el.style.height = `${height}px`;
+  page.width = Math.max(1, Math.round(page.size.width * state.scale));
+  page.height = Math.max(1, Math.round(page.size.height * state.scale));
+  page.el.style.width = `${page.width}px`;
+  page.el.style.height = `${page.height}px`;
   page.el.style.setProperty('--total-scale-factor', String(state.scale));
   page.el.style.setProperty('--scale-factor', String(state.scale));
+}
+
+function updatePageOffsets() {
+  const style = getComputedStyle(els.viewer);
+  const gap = parseFloat(style.rowGap) || 0;
+  const padTop = parseFloat(style.paddingTop) || 0;
+  let y = padTop;
+  for (const page of state.pages) {
+    page.top = y;
+    y += page.height + gap;
+  }
 }
 
 function getAnchor() {
@@ -452,19 +463,19 @@ function getAnchor() {
   const top = els.viewerContainer.scrollTop;
   let index = 0;
   for (let i = 0; i < state.pages.length; i++) {
-    if (state.pages[i].el.offsetTop <= top) index = i;
+    if (state.pages[i].top <= top) index = i;
     else break;
   }
-  const el = state.pages[index].el;
-  const height = Math.max(1, el.offsetHeight);
-  return { index, frac: (top - el.offsetTop) / height };
+  const page = state.pages[index];
+  const height = Math.max(1, page.height);
+  return { index, frac: (top - page.top) / height };
 }
 
 function restoreAnchor(anchor) {
   if (!anchor) return;
   const page = state.pages[anchor.index];
   if (!page) return;
-  els.viewerContainer.scrollTop = Math.max(0, page.el.offsetTop + anchor.frac * page.el.offsetHeight);
+  els.viewerContainer.scrollTop = Math.max(0, page.top + anchor.frac * page.height);
 }
 
 function updateZoomUI() {
@@ -491,6 +502,7 @@ function relayout(anchor) {
     unmountPage(page);
     layoutPage(page);
   }
+  updatePageOffsets();
   restoreAnchor(anchor);
   updateZoomUI();
   updateVisiblePages();
@@ -528,7 +540,7 @@ function goToPage(num, { scroll = true } = {}) {
   syncPageUI();
   if (scroll) {
     const target = state.pages[num - 1];
-    if (target) els.viewerContainer.scrollTop = Math.max(0, target.el.offsetTop - 8);
+    if (target) els.viewerContainer.scrollTop = Math.max(0, target.top - 8);
     updateVisiblePages();
   }
   persistPageState();
@@ -567,11 +579,9 @@ const renderQueue = [];
 let renderQueueRunning = false;
 
 function isNearViewport(page) {
-  const top = page.el.offsetTop;
-  const height = page.el.offsetHeight;
   const scrollTop = els.viewerContainer.scrollTop;
   const viewHeight = els.viewerContainer.clientHeight;
-  return top + height > scrollTop - 900 && top < scrollTop + viewHeight + 900;
+  return page.top + page.height > scrollTop - 700 && page.top < scrollTop + viewHeight + 700;
 }
 
 function ensureRendered(page) {
@@ -613,7 +623,7 @@ async function renderPage(page) {
     if (docToken !== state.docToken || scaleToken !== state.scaleToken || gen !== page.gen) return;
 
     const viewport = pdfPage.getViewport({ scale });
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = getRenderPixelRatio(viewport);
     const canvas = document.createElement('canvas');
     canvas.className = 'page-canvas';
     canvas.setAttribute('aria-hidden', 'true');
@@ -723,15 +733,15 @@ function updateVisiblePages() {
   let current = 1;
 
   for (const page of state.pages) {
-    const top = page.el.offsetTop;
-    const height = page.el.offsetHeight;
+    const top = page.top;
+    const height = page.height;
     if (top <= probe) current = page.num;
 
-    const near = top + height > scrollTop - 900 && top < scrollTop + viewHeight + 900;
+    const near = top + height > scrollTop - 700 && top < scrollTop + viewHeight + 700;
     if (near) {
       ensureRendered(page);
     } else if (page.rendered || page.rendering) {
-      if (top + height < scrollTop - 2600 || top > scrollTop + viewHeight + 2600) {
+      if (top + height < scrollTop - 2200 || top > scrollTop + viewHeight + 2200) {
         unmountPage(page);
       }
     }
@@ -755,6 +765,59 @@ function onViewerScroll() {
 }
 
 /* ---------- 打开文档 ---------- */
+
+const MAX_CANVAS_PIXELS = 4_200_000;
+
+function getRenderPixelRatio(viewport) {
+  const baseDpr = Math.min(window.devicePixelRatio || 1, 2);
+  const pixels = viewport.width * viewport.height * baseDpr * baseDpr;
+  if (pixels <= MAX_CANVAS_PIXELS) return baseDpr;
+  return Math.max(0.75, baseDpr * Math.sqrt(MAX_CANVAS_PIXELS / pixels));
+}
+
+async function refinePageSizes(doc, token, baseSize) {
+  const total = doc.numPages;
+  if (total <= 1) return;
+  const batchSize = 8;
+  for (let start = 2; start <= total; start += batchSize) {
+    if (token !== state.docToken) return;
+    const end = Math.min(total, start + batchSize - 1);
+    const tasks = [];
+    for (let i = start; i <= end; i++) {
+      tasks.push(
+        doc
+          .getPage(i)
+          .then((pdfPage) => {
+            const viewport = pdfPage.getViewport({ scale: 1 });
+            return { index: i - 1, width: viewport.width, height: viewport.height };
+          })
+          .catch(() => null)
+      );
+    }
+    const results = await Promise.all(tasks);
+    if (token !== state.docToken) return;
+
+    let changed = false;
+    for (const result of results) {
+      if (!result) continue;
+      const page = state.pages[result.index];
+      if (!page) continue;
+      const size = result.width && result.height ? { width: result.width, height: result.height } : baseSize;
+      if (Math.abs(size.width - page.size.width) > 0.5 || Math.abs(size.height - page.size.height) > 0.5) {
+        const anchor = getAnchor();
+        page.size = size;
+        if (page.rendered || page.rendering || page.queued) unmountPage(page);
+        layoutPage(page);
+        updatePageOffsets();
+        restoreAnchor(anchor);
+        changed = true;
+      }
+    }
+    if (changed) {
+      updateVisiblePages();
+    }
+  }
+}
 
 async function openArticle(article, pageParam) {
   if (state.currentId && state.pdf) saveProgressNow();
@@ -821,24 +884,20 @@ async function openArticle(article, pageParam) {
     state.pdf = doc;
     state.totalPages = doc.numPages;
 
-    const sizes = [];
-    for (let i = 1; i <= doc.numPages; i++) {
-      const pdfPage = await doc.getPage(i);
-      if (token !== state.docToken) return;
-      const viewport = pdfPage.getViewport({ scale: 1 });
-      sizes.push({ width: viewport.width, height: viewport.height });
-    }
+    const firstPdfPage = await doc.getPage(1);
     if (token !== state.docToken) return;
+    const firstViewport = firstPdfPage.getViewport({ scale: 1 });
+    const baseSize = { width: firstViewport.width, height: firstViewport.height };
 
-    state.baseWidth = sizes[0] ? sizes[0].width : 612;
-    state.baseHeight = sizes[0] ? sizes[0].height : 792;
+    state.baseWidth = baseSize.width;
+    state.baseHeight = baseSize.height;
     state.fitScale = computeFitScale();
     state.zoomFactor = 1;
     state.scale = state.fitScale;
     state.scaleToken++;
 
     const fragment = document.createDocumentFragment();
-    state.pages = sizes.map((size, index) => {
+    state.pages = Array.from({ length: doc.numPages }, (_, index) => {
       const el = document.createElement('div');
       el.className = 'page';
       el.dataset.pageNumber = String(index + 1);
@@ -846,7 +905,10 @@ async function openArticle(article, pageParam) {
       const page = {
         num: index + 1,
         el,
-        size,
+        size: baseSize,
+        width: 0,
+        height: 0,
+        top: 0,
         rendered: false,
         rendering: false,
         queued: false,
@@ -863,6 +925,7 @@ async function openArticle(article, pageParam) {
       fragment.append(el);
       return page;
     });
+    updatePageOffsets();
     els.viewer.replaceChildren(fragment);
     updateZoomUI();
     hideMessage();
@@ -876,9 +939,19 @@ async function openArticle(article, pageParam) {
     requestAnimationFrame(() => {
       if (token !== state.docToken) return;
       const target = state.pages[startPage - 1];
-      if (target) els.viewerContainer.scrollTop = Math.max(0, target.el.offsetTop - 8);
+      if (target) els.viewerContainer.scrollTop = Math.max(0, target.top - 8);
       updateVisiblePages();
     });
+
+    // 空闲时在后台补齐其余页面的真实尺寸；多数学术 PDF 页面尺寸一致，首屏无需等待
+    const startRefine = () => {
+      refinePageSizes(doc, token, baseSize).catch(() => {});
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(startRefine, { timeout: 1500 });
+    } else {
+      setTimeout(startRefine, 300);
+    }
   } catch (err) {
     if (token !== state.docToken) return;
     if (err && (err.name === 'RenderingCancelledException' || err.name === 'AbortException')) return;
@@ -906,23 +979,32 @@ function normalizeQuery(raw, caseSensitive) {
 }
 
 /**
- * 把一页的文本项拼接成用于检索的字符串，并记录每个字符对应的文本项与字符下标，
- * 以便把命中位置映射回 TextLayer 中的 span 进行高亮。
+ * 把一页的文本项拼接成用于检索的字符串。
+ * 只按「连续非空白字符段」记录文本项与原始下标（而非逐字符记录），
+ * 既能把命中位置映射回 TextLayer 中的 span，又能显著降低大文档的内存占用。
  */
 function buildPageIndex(pageNum, textContent) {
   const items = (textContent && textContent.items) || [];
+  const segments = [];
   let text = '';
   let lower = '';
-  const map = [];
   let itemOrder = -1;
   let prevChar = '';
   let lastSpace = true;
+  let openSegment = null;
+
+  const closeSegment = () => {
+    if (!openSegment) return;
+    openSegment.e = text.length;
+    if (openSegment.e > openSegment.s) segments.push(openSegment);
+    openSegment = null;
+  };
 
   const emitSpace = () => {
     if (!lastSpace && text.length > 0) {
+      closeSegment();
       text += ' ';
       lower += ' ';
-      map.push(null);
       lastSpace = true;
     }
   };
@@ -931,6 +1013,7 @@ function buildPageIndex(pageNum, textContent) {
     const raw = typeof item.str === 'string' ? item.str : '';
     if (raw === '') continue;
     itemOrder++;
+    closeSegment();
 
     let firstChar = '';
     for (let i = 0; i < raw.length; i++) {
@@ -946,24 +1029,22 @@ function buildPageIndex(pageNum, textContent) {
     for (let i = 0; i < raw.length; i++) {
       const ch = raw[i];
       if (/\s/.test(ch)) {
-        if (!lastSpace && text.length > 0) {
-          text += ' ';
-          lower += ' ';
-          map.push(null);
-          lastSpace = true;
-        }
+        emitSpace();
         continue;
+      }
+      if (!openSegment) {
+        openSegment = { s: text.length, e: 0, item: itemOrder, raw: i };
       }
       const lc = ch.toLowerCase();
       text += ch;
       lower += lc.length === 1 ? lc : ch;
-      map.push({ item: itemOrder, index: i });
       lastSpace = false;
       prevChar = ch;
     }
   }
+  closeSegment();
 
-  return { num: pageNum, text, lower, map };
+  return { num: pageNum, text, lower, segments };
 }
 
 function findMatches(index, query, caseSensitive) {
@@ -985,14 +1066,21 @@ function findMatches(index, query, caseSensitive) {
 
 function getMatchRanges(pageIndex, match) {
   const byItem = new Map();
-  for (let k = match.start; k < match.end; k++) {
-    const pos = pageIndex.map[k];
-    if (!pos) continue;
-    const range = byItem.get(pos.item);
+  const segments = pageIndex.segments;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    if (seg.e <= match.start) continue;
+    if (seg.s >= match.end) break;
+    const from = Math.max(seg.s, match.start);
+    const to = Math.min(seg.e, match.end);
+    const rawStart = seg.raw + (from - seg.s);
+    const rawEnd = seg.raw + (to - seg.s);
+    const range = byItem.get(seg.item);
     if (!range) {
-      byItem.set(pos.item, { start: pos.index, end: pos.index + 1 });
-    } else if (pos.index + 1 > range.end) {
-      range.end = pos.index + 1;
+      byItem.set(seg.item, { start: rawStart, end: rawEnd });
+    } else {
+      if (rawStart < range.start) range.start = rawStart;
+      if (rawEnd > range.end) range.end = rawEnd;
     }
   }
   return byItem;
@@ -1007,13 +1095,26 @@ async function ensureSearchIndex(docToken) {
   const total = state.totalPages;
   const promise = (async () => {
     const index = new Array(total);
-    for (let i = 1; i <= total; i++) {
+    const batchSize = 4;
+    for (let start = 1; start <= total; start += batchSize) {
       if (docToken !== state.docToken) return null;
-      const pdfPage = await doc.getPage(i);
-      const textContent = await pdfPage.getTextContent();
+      const end = Math.min(total, start + batchSize - 1);
+      const tasks = [];
+      for (let i = start; i <= end; i++) {
+        const pageNum = i;
+        tasks.push(
+          doc
+            .getPage(pageNum)
+            .then((pdfPage) => pdfPage.getTextContent())
+            .then((textContent) => {
+              if (docToken !== state.docToken) return;
+              index[pageNum - 1] = buildPageIndex(pageNum, textContent);
+            })
+        );
+      }
+      await Promise.all(tasks);
       if (docToken !== state.docToken) return null;
-      index[i - 1] = buildPageIndex(i, textContent);
-      s.progress = i;
+      s.progress = end;
       if (s.searching) updateFindUI();
     }
     if (docToken !== state.docToken) return null;
@@ -1090,7 +1191,7 @@ function scrollToMatch(page, match) {
   if (!page.textReady) {
     s.pendingActiveIndex = s.activeIndex;
     if (page.rendered && !page.rendering) unmountPage(page);
-    const top = Math.max(0, page.el.offsetTop - 8);
+    const top = Math.max(0, page.top - 8);
     if (Math.abs(container.scrollTop - top) > 1) container.scrollTop = top;
     updateVisiblePages();
     ensureRendered(page);
