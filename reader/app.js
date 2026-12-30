@@ -767,9 +767,11 @@ function onViewerScroll() {
 /* ---------- 打开文档 ---------- */
 
 const MAX_CANVAS_PIXELS = 4_200_000;
+const MAX_DEVICE_PIXEL_RATIO = 3;
 
 function getRenderPixelRatio(viewport) {
-  const baseDpr = Math.min(window.devicePixelRatio || 1, 2);
+  // 手机高 DPR 屏幕保留到 3x，用像素总量上限只约束大画布，避免移动端文字发虚
+  const baseDpr = Math.min(window.devicePixelRatio || 1, MAX_DEVICE_PIXEL_RATIO);
   const pixels = viewport.width * viewport.height * baseDpr * baseDpr;
   if (pixels <= MAX_CANVAS_PIXELS) return baseDpr;
   return Math.max(0.75, baseDpr * Math.sqrt(MAX_CANVAS_PIXELS / pixels));
