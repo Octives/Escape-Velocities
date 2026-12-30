@@ -1,0 +1,72 @@
+{
+  "generator": "scripts/generate-manifest.mjs",
+  "count": 6,
+  "articles": [
+    {
+      "id": "article/译文/从基督超越性到毛泽东式的崇高：刘小枫、中国派与反对现代性的保守主义反叛.pdf",
+      "path": "article/译文/从基督超越性到毛泽东式的崇高：刘小枫、中国派与反对现代性的保守主义反叛.pdf",
+      "url": "article/%E8%AF%91%E6%96%87/%E4%BB%8E%E5%9F%BA%E7%9D%A3%E8%B6%85%E8%B6%8A%E6%80%A7%E5%88%B0%E6%AF%9B%E6%B3%BD%E4%B8%9C%E5%BC%8F%E7%9A%84%E5%B4%87%E9%AB%98%EF%BC%9A%E5%88%98%E5%B0%8F%E6%9E%AB%E3%80%81%E4%B8%AD%E5%9B%BD%E6%B4%BE%E4%B8%8E%E5%8F%8D%E5%AF%B9%E7%8E%B0%E4%BB%A3%E6%80%A7%E7%9A%84%E4%BF%9D%E5%AE%88%E4%B8%BB%E4%B9%89%E5%8F%8D%E5%8F%9B.pdf",
+      "title": "从基督超越性到毛泽东式的崇高：刘小枫、中国派与反对现代性的保守主义反叛",
+      "category": "译文",
+      "author": "",
+      "description": "",
+      "size": 635639,
+      "order": null
+    },
+    {
+      "id": "article/译文/大分离：中国文化大革命与秩序经济主义的政治起源（机翻中译本）.pdf",
+      "path": "article/译文/大分离：中国文化大革命与秩序经济主义的政治起源（机翻中译本）.pdf",
+      "url": "article/%E8%AF%91%E6%96%87/%E5%A4%A7%E5%88%86%E7%A6%BB%EF%BC%9A%E4%B8%AD%E5%9B%BD%E6%96%87%E5%8C%96%E5%A4%A7%E9%9D%A9%E5%91%BD%E4%B8%8E%E7%A7%A9%E5%BA%8F%E7%BB%8F%E6%B5%8E%E4%B8%BB%E4%B9%89%E7%9A%84%E6%94%BF%E6%B2%BB%E8%B5%B7%E6%BA%90%EF%BC%88%E6%9C%BA%E7%BF%BB%E4%B8%AD%E8%AF%91%E6%9C%AC%EF%BC%89.pdf",
+      "title": "大分离：中国文化大革命与秩序经济主义的政治起源（机翻中译本）",
+      "category": "译文",
+      "author": "",
+      "description": "",
+      "size": 3321191,
+      "order": null
+    },
+    {
+      "id": "article/译文/气功科学主义.pdf",
+      "path": "article/译文/气功科学主义.pdf",
+      "url": "article/%E8%AF%91%E6%96%87/%E6%B0%94%E5%8A%9F%E7%A7%91%E5%AD%A6%E4%B8%BB%E4%B9%89.pdf",
+      "title": "气功科学主义",
+      "category": "译文",
+      "author": "",
+      "description": "",
+      "size": 560640,
+      "order": null
+    },
+    {
+      "id": "article/译文/情动形式：市场经济时代的广告、信息美学与实验写作.pdf",
+      "path": "article/译文/情动形式：市场经济时代的广告、信息美学与实验写作.pdf",
+      "url": "article/%E8%AF%91%E6%96%87/%E6%83%85%E5%8A%A8%E5%BD%A2%E5%BC%8F%EF%BC%9A%E5%B8%82%E5%9C%BA%E7%BB%8F%E6%B5%8E%E6%97%B6%E4%BB%A3%E7%9A%84%E5%B9%BF%E5%91%8A%E3%80%81%E4%BF%A1%E6%81%AF%E7%BE%8E%E5%AD%A6%E4%B8%8E%E5%AE%9E%E9%AA%8C%E5%86%99%E4%BD%9C.pdf",
+      "title": "情动形式：市场经济时代的广告、信息美学与实验写作",
+      "category": "译文",
+      "author": "",
+      "description": "",
+      "size": 462687,
+      "order": null
+    },
+    {
+      "id": "article/译文/谈论UFO，谈论希望.pdf",
+      "path": "article/译文/谈论UFO，谈论希望.pdf",
+      "url": "article/%E8%AF%91%E6%96%87/%E8%B0%88%E8%AE%BAUFO%EF%BC%8C%E8%B0%88%E8%AE%BA%E5%B8%8C%E6%9C%9B.pdf",
+      "title": "谈论UFO，谈论希望",
+      "category": "译文",
+      "author": "",
+      "description": "",
+      "size": 617984,
+      "order": null
+    },
+    {
+      "id": "article/译文/信息幻想：后社会主义中国的不稳定中介（中文版）.pdf",
+      "path": "article/译文/信息幻想：后社会主义中国的不稳定中介（中文版）.pdf",
+      "url": "article/%E8%AF%91%E6%96%87/%E4%BF%A1%E6%81%AF%E5%B9%BB%E6%83%B3%EF%BC%9A%E5%90%8E%E7%A4%BE%E4%BC%9A%E4%B8%BB%E4%B9%89%E4%B8%AD%E5%9B%BD%E7%9A%84%E4%B8%8D%E7%A8%B3%E5%AE%9A%E4%B8%AD%E4%BB%8B%EF%BC%88%E4%B8%AD%E6%96%87%E7%89%88%EF%BC%89.pdf",
+      "title": "信息幻想：后社会主义中国的不稳定中介（中文版）",
+      "category": "译文",
+      "author": "",
+      "description": "",
+      "size": 9543711,
+      "order": null
+    }
+  ]
+}

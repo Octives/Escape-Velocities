@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="逃逸速度（Escape Velocities）在线阅读室：汉译公开学术资源与原创文献。">
+  <meta name="theme-color" content="#1d1b18">
+  <title>逃逸速度 · 阅览室</title>
+  <link rel="icon" href="assets/escape-velocities.jpeg" type="image/jpeg">
+  <link rel="stylesheet" href="reader/styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="文章目录">
+      <div class="sidebar-head">
+        <a class="brand" href="#/" aria-label="返回书库">
+          <img class="brand-logo" src="assets/escape-velocities.jpeg" alt="">
+          <span class="brand-text">
+            <strong>逃逸速度</strong>
+            <small>Escape Velocities · 阅览室</small>
+          </span>
+        </a>
+        <button class="icon-btn sidebar-close" id="sidebarClose" type="button" aria-label="关闭目录">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+
+      <div class="sidebar-search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <input id="searchInput" type="search" placeholder="搜索文章…" autocomplete="off" spellcheck="false" aria-label="搜索文章">
+      </div>
+
+      <div class="category-tabs" id="categoryTabs" role="tablist" aria-label="文章分类"></div>
+
+      <nav class="article-list" id="articleList" aria-label="文章列表"></nav>
+
+      <div class="sidebar-foot">
+        <span id="sidebarCount"></span>
+        <a href="https://github.com/Octives/Escape-Velocities" target="_blank" rel="noopener">GitHub 仓库</a>
+      </div>
+    </aside>
+
+    <div class="sidebar-overlay" id="sidebarOverlay" hidden></div>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="打开目录" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <a class="topbar-brand" href="#/">逃逸速度 <span>Escape Velocities</span></a>
+        <div class="topbar-spacer"></div>
+        <a class="icon-btn" href="https://github.com/Octives/Escape-Velocities" target="_blank" rel="noopener" title="GitHub 仓库" aria-label="GitHub 仓库">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 0 0-3 18.52c.48.09.65-.2.65-.46v-1.8c-2.64.57-3.2-1.12-3.2-1.12-.43-1.1-1.05-1.4-1.05-1.4-.86-.59.07-.58.07-.58.95.07 1.45.98 1.45.98.85 1.45 2.22 1.03 2.76.79.09-.61.33-1.03.6-1.27-2.11-.24-4.33-1.05-4.33-4.68 0-1.03.37-1.88.98-2.54-.1-.24-.42-1.2.09-2.5 0 0 .8-.25 2.62.97a9.1 9.1 0 0 1 4.77 0c1.82-1.22 2.62-.97 2.62-.97.51 1.3.19 2.26.09 2.5.61.66.98 1.51.98 2.54 0 3.64-2.22 4.44-4.34 4.67.34.3.65.87.65 1.76v2.61c0 .26.17.55.66.46A9.5 9.5 0 0 0 12 2.5Z"/></svg>
+        </a>
+        <button class="icon-btn" id="themeToggle" type="button" title="切换配色" aria-label="切换配色"></button>
+      </header>
+
+      <section class="library-view" id="libraryView">
+        <div class="hero">
+          <p class="hero-kicker">ESCAPE VELOCITIES · DIGITAL READING ROOM</p>
+          <h1>逃逸速度<span>阅览室</span></h1>
+          <p class="hero-desc">这里是逃逸速度（Escape Velocities）编辑部的一块自留地，也是一块虚拟飞地。我们在这里上传汉译公开资源与少量原创写作，愿这些思想与理论能回应这个时代。</p>
+          <div class="hero-meta">
+            <span><b id="statCount">0</b> 篇文献</span>
+            <span>在线阅读 · 全文选中 · 进度记忆</span>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <h2 id="libraryHeading">全部文献</h2>
+          <span id="librarySub"></span>
+        </div>
+
+        <div class="article-grid" id="articleGrid"></div>
+
+        <div class="empty-state" id="libraryEmpty" hidden>
+          <p class="empty-title">没有找到相关文献</p>
+          <p class="empty-desc">试试更换关键词或切换分类。</p>
+        </div>
+
+        <footer class="library-foot">
+          <p>Escaped from the gravity of the present.</p>
+        </footer>
+      </section>
+
+      <section class="reader-view" id="readerView" hidden>
+        <div class="reader-toolbar">
+          <a class="tool-btn back-btn" href="#/" title="返回书库">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+            <span>书库</span>
+          </a>
+          <div class="doc-title" id="docTitle" title=""></div>
+          <div class="tool-group" role="group" aria-label="翻页">
+            <button class="tool-btn icon-only" id="prevPageBtn" type="button" title="上一页 (←)" aria-label="上一页">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+            </button>
+            <span class="page-indicator">
+              <input id="pageInput" type="text" inputmode="numeric" autocomplete="off" aria-label="当前页码">
+              <span id="pageTotal">/ 1</span>
+            </span>
+            <button class="tool-btn icon-only" id="nextPageBtn" type="button" title="下一页 (→)" aria-label="下一页">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+          <div class="tool-group" role="group" aria-label="缩放">
+            <button class="tool-btn icon-only" id="zoomOutBtn" type="button" title="缩小 (-)" aria-label="缩小">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+            </button>
+            <button class="tool-btn zoom-label" id="zoomResetBtn" type="button" title="恢复适合宽度 (0)">100%</button>
+            <button class="tool-btn icon-only" id="zoomInBtn" type="button" title="放大 (+)" aria-label="放大">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+          </div>
+          <a class="tool-btn" id="downloadLink" href="#" download title="下载 PDF 原文">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14"/></svg>
+            <span>下载</span>
+          </a>
+        </div>
+        <div class="progress-bar" aria-hidden="true"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="viewer-wrap">
+          <div class="viewer-container" id="viewerContainer" tabindex="0">
+            <div class="viewer" id="viewer"></div>
+          </div>
+          <div class="reader-message" id="readerMessage" hidden></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="reader/app.js"></script>
+</body>
+</html>
