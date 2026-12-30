@@ -889,6 +889,81 @@ svg {
   font-variant-numeric: tabular-nums;
 }
 
+.find-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.find-input {
+  position: relative;
+  flex: 1;
+  min-width: 160px;
+  max-width: 440px;
+}
+
+.find-input svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  width: 15px;
+  height: 15px;
+  transform: translateY(-50%);
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.find-input input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px 0 32px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 13px;
+}
+
+.find-input input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.find-count {
+  min-width: 64px;
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.find-bar .tool-btn {
+  height: 30px;
+}
+
+.find-case {
+  min-width: 36px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.find-case.is-active,
+.find-toggle.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-2);
+}
+
 .progress-bar {
   height: 2px;
   flex: none;
@@ -1032,6 +1107,26 @@ html[data-theme="dark"] .page-canvas {
   cursor: default;
 }
 
+.textLayer mark.ev-search-hit {
+  padding: 0;
+  border-radius: 2px;
+  background: rgba(255, 201, 60, 0.5);
+  color: transparent;
+}
+
+.textLayer mark.ev-search-hit.is-current {
+  background: rgba(255, 128, 0, 0.72);
+  box-shadow: 0 0 0 2px rgba(255, 128, 0, 0.35);
+}
+
+html[data-theme="dark"] .textLayer mark.ev-search-hit {
+  background: rgba(255, 196, 0, 0.42);
+}
+
+html[data-theme="dark"] .textLayer mark.ev-search-hit.is-current {
+  background: rgba(255, 140, 0, 0.78);
+}
+
 .textLayer ::selection {
   background: rgba(178, 58, 46, 0.3);
   color: transparent;
@@ -1148,14 +1243,30 @@ html[data-theme="dark"] .page-canvas {
   }
 
   .back-btn span,
-  #downloadLink span {
+  #downloadLink span,
+  #findToggleBtn span {
     display: none;
   }
 
   .back-btn,
-  #downloadLink {
+  #downloadLink,
+  #findToggleBtn {
     width: 32px;
     padding: 0;
+  }
+
+  .find-bar {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+
+  .find-input {
+    min-width: 120px;
+  }
+
+  .find-count {
+    min-width: 52px;
+    font-size: 11.5px;
   }
 
   .tool-btn {

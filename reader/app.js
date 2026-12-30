@@ -56,6 +56,14 @@ const els = {
   zoomInBtn: $('zoomInBtn'),
   zoomResetBtn: $('zoomResetBtn'),
   downloadLink: $('downloadLink'),
+  findToggleBtn: $('findToggleBtn'),
+  findBar: $('findBar'),
+  findInput: $('findInput'),
+  findCount: $('findCount'),
+  findPrevBtn: $('findPrevBtn'),
+  findNextBtn: $('findNextBtn'),
+  findCaseBtn: $('findCaseBtn'),
+  findCloseBtn: $('findCloseBtn'),
   progressFill: $('progressFill'),
   viewerContainer: $('viewerContainer'),
   viewer: $('viewer'),
@@ -85,6 +93,22 @@ const state = {
   zoomFactor: 1,
   currentPage: 0,
   totalPages: 0,
+
+  // 文档内关键字搜索
+  search: {
+    rawQuery: '',
+    query: '',
+    caseSensitive: false,
+    matches: [],
+    pageMatches: new Map(),
+    activeIndex: -1,
+    pendingActiveIndex: -1,
+    searching: false,
+    progress: 0,
+    runToken: 0,
+    index: null,
+    indexPromise: null,
+  },
 };
 
 /* =========================================================
@@ -393,6 +417,7 @@ function resetReader() {
   for (const page of state.pages) unmountPage(page);
   state.pages = [];
   renderQueue.length = 0;
+  resetSearch();
   els.viewer.replaceChildren();
   state.baseWidth = 0;
   state.baseHeight = 0;
@@ -631,6 +656,21 @@ async function renderPage(page) {
       if (!err || err.name !== 'AbortException') {
         console.warn('[reader] 文本层渲染失败：', err);
       }
+      return;
+    }
+    if (docToken !== state.docToken || gen !== page.gen) return;
+    page.spans = textLayer.textDivs.filter((el) => el.textContent !== '');
+    page.spanTexts = page.spans.map((el) => el.textContent);
+    page.textReady = true;
+    applyHighlights(page);
+
+    const search = state.search;
+    if (search.pendingActiveIndex >= 0 && search.activeIndex === search.pendingActiveIndex) {
+      const match = search.matches[search.activeIndex];
+      if (match && match.page === page.num) {
+        search.pendingActiveIndex = -1;
+        scrollToMatch(page, match);
+      }
     }
   } catch (err) {
     if (docToken === state.docToken) {
@@ -664,6 +704,9 @@ function unmountPage(page) {
     page.textLayer = null;
   }
   page.canvas = null;
+  page.spans = null;
+  page.spanTexts = null;
+  page.textReady = false;
   page.rendered = false;
   page.rendering = false;
   page.queued = false;
@@ -811,6 +854,9 @@ async function openArticle(article, pageParam) {
         task: null,
         textLayer: null,
         canvas: null,
+        spans: null,
+        spanTexts: null,
+        textReady: false,
         docToken: token,
       };
       layoutPage(page);
@@ -838,6 +884,375 @@ async function openArticle(article, pageParam) {
     if (err && (err.name === 'RenderingCancelledException' || err.name === 'AbortException')) return;
     showReaderError(err);
   }
+}
+
+/* =========================================================
+   文档内关键字搜索
+   ========================================================= */
+
+let findTimer = 0;
+
+const LATIN_WORD = /[A-Za-z0-9]/;
+
+function isLatinWordChar(ch) {
+  return !!ch && LATIN_WORD.test(ch);
+}
+
+function normalizeQuery(raw, caseSensitive) {
+  const collapsed = String(raw || '')
+    .trim()
+    .replace(/\s+/g, ' ');
+  return caseSensitive ? collapsed : collapsed.toLowerCase();
+}
+
+/**
+ * 把一页的文本项拼接成用于检索的字符串，并记录每个字符对应的文本项与字符下标，
+ * 以便把命中位置映射回 TextLayer 中的 span 进行高亮。
+ */
+function buildPageIndex(pageNum, textContent) {
+  const items = (textContent && textContent.items) || [];
+  let text = '';
+  let lower = '';
+  const map = [];
+  let itemOrder = -1;
+  let prevChar = '';
+  let lastSpace = true;
+
+  const emitSpace = () => {
+    if (!lastSpace && text.length > 0) {
+      text += ' ';
+      lower += ' ';
+      map.push(null);
+      lastSpace = true;
+    }
+  };
+
+  for (const item of items) {
+    const raw = typeof item.str === 'string' ? item.str : '';
+    if (raw === '') continue;
+    itemOrder++;
+
+    let firstChar = '';
+    for (let i = 0; i < raw.length; i++) {
+      if (!/\s/.test(raw[i])) {
+        firstChar = raw[i];
+        break;
+      }
+    }
+    if (firstChar && isLatinWordChar(prevChar) && isLatinWordChar(firstChar)) {
+      emitSpace();
+    }
+
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (/\s/.test(ch)) {
+        if (!lastSpace && text.length > 0) {
+          text += ' ';
+          lower += ' ';
+          map.push(null);
+          lastSpace = true;
+        }
+        continue;
+      }
+      const lc = ch.toLowerCase();
+      text += ch;
+      lower += lc.length === 1 ? lc : ch;
+      map.push({ item: itemOrder, index: i });
+      lastSpace = false;
+      prevChar = ch;
+    }
+  }
+
+  return { num: pageNum, text, lower, map };
+}
+
+function findMatches(index, query, caseSensitive) {
+  const matches = [];
+  if (!query) return matches;
+  const needle = caseSensitive ? query : query.toLowerCase();
+  for (const pageIndex of index) {
+    const haystack = caseSensitive ? pageIndex.text : pageIndex.lower;
+    let from = 0;
+    while (from <= haystack.length - needle.length) {
+      const at = haystack.indexOf(needle, from);
+      if (at === -1) break;
+      matches.push({ page: pageIndex.num, start: at, end: at + needle.length });
+      from = at + needle.length;
+    }
+  }
+  return matches;
+}
+
+function getMatchRanges(pageIndex, match) {
+  const byItem = new Map();
+  for (let k = match.start; k < match.end; k++) {
+    const pos = pageIndex.map[k];
+    if (!pos) continue;
+    const range = byItem.get(pos.item);
+    if (!range) {
+      byItem.set(pos.item, { start: pos.index, end: pos.index + 1 });
+    } else if (pos.index + 1 > range.end) {
+      range.end = pos.index + 1;
+    }
+  }
+  return byItem;
+}
+
+async function ensureSearchIndex(docToken) {
+  const s = state.search;
+  if (s.index) return s.index;
+  if (s.indexPromise) return s.indexPromise;
+  const doc = state.pdf;
+  if (!doc) return null;
+  const total = state.totalPages;
+  const promise = (async () => {
+    const index = new Array(total);
+    for (let i = 1; i <= total; i++) {
+      if (docToken !== state.docToken) return null;
+      const pdfPage = await doc.getPage(i);
+      const textContent = await pdfPage.getTextContent();
+      if (docToken !== state.docToken) return null;
+      index[i - 1] = buildPageIndex(i, textContent);
+      s.progress = i;
+      if (s.searching) updateFindUI();
+    }
+    if (docToken !== state.docToken) return null;
+    s.index = index;
+    return index;
+  })();
+  s.indexPromise = promise;
+  try {
+    return await promise;
+  } finally {
+    if (s.indexPromise === promise) s.indexPromise = null;
+  }
+}
+
+function applyHighlights(page) {
+  if (!page.spans || !page.spanTexts) return;
+  for (let i = 0; i < page.spans.length; i++) {
+    const span = page.spans[i];
+    if (span.firstElementChild) span.textContent = page.spanTexts[i];
+  }
+  const s = state.search;
+  if (!s.query || !s.matches.length || !s.pageMatches || !s.index) return;
+  const entries = s.pageMatches.get(page.num);
+  if (!entries || !entries.length) return;
+  const pageIndex = s.index[page.num - 1];
+  if (!pageIndex) return;
+
+  const byItem = new Map();
+  for (const entry of entries) {
+    const ranges = getMatchRanges(pageIndex, entry.match);
+    for (const [item, range] of ranges) {
+      let list = byItem.get(item);
+      if (!list) {
+        list = [];
+        byItem.set(item, list);
+      }
+      list.push({ start: range.start, end: range.end, current: entry.matchIndex === s.activeIndex });
+    }
+  }
+
+  for (const [item, ranges] of byItem) {
+    const span = page.spans[item];
+    if (!span) continue;
+    const original = page.spanTexts[item];
+    ranges.sort((a, b) => a.start - b.start);
+    const fragment = document.createDocumentFragment();
+    let pos = 0;
+    for (const range of ranges) {
+      const start = clamp(range.start, pos, original.length);
+      const end = clamp(range.end, start, original.length);
+      if (start > pos) fragment.append(original.slice(pos, start));
+      if (end > start) {
+        const mark = document.createElement('mark');
+        mark.className = range.current ? 'ev-search-hit is-current' : 'ev-search-hit';
+        mark.textContent = original.slice(start, end);
+        fragment.append(mark);
+        pos = end;
+      }
+    }
+    if (pos < original.length) fragment.append(original.slice(pos));
+    span.replaceChildren(fragment);
+  }
+}
+
+function refreshRenderedHighlights() {
+  for (const page of state.pages) {
+    if (page.textReady) applyHighlights(page);
+  }
+}
+
+function scrollToMatch(page, match) {
+  const s = state.search;
+  const container = els.viewerContainer;
+  if (!page.textReady) {
+    s.pendingActiveIndex = s.activeIndex;
+    if (page.rendered && !page.rendering) unmountPage(page);
+    const top = Math.max(0, page.el.offsetTop - 8);
+    if (Math.abs(container.scrollTop - top) > 1) container.scrollTop = top;
+    updateVisiblePages();
+    ensureRendered(page);
+    return;
+  }
+  s.pendingActiveIndex = -1;
+  const mark = page.el.querySelector('mark.ev-search-hit.is-current');
+  if (!mark) return;
+  const cRect = container.getBoundingClientRect();
+  const mRect = mark.getBoundingClientRect();
+  const target =
+    container.scrollTop + (mRect.top - cRect.top) - container.clientHeight * 0.35 + mRect.height / 2;
+  container.scrollTop = Math.max(0, target);
+  updateVisiblePages();
+}
+
+function setActiveMatch(idx, { scroll = true, wrap = true } = {}) {
+  const s = state.search;
+  const len = s.matches.length;
+  if (!len) {
+    s.activeIndex = -1;
+    s.pendingActiveIndex = -1;
+    updateFindUI();
+    return;
+  }
+  idx = wrap ? ((idx % len) + len) % len : clamp(idx, 0, len - 1);
+  s.activeIndex = idx;
+  updateFindUI();
+  refreshRenderedHighlights();
+  const match = s.matches[idx];
+  if (!match) return;
+  const page = state.pages[match.page - 1];
+  if (page && scroll) scrollToMatch(page, match);
+}
+
+async function runSearch() {
+  const s = state.search;
+  const docToken = state.docToken;
+  const runToken = ++s.runToken;
+  const query = normalizeQuery(s.rawQuery, s.caseSensitive);
+  s.query = query;
+
+  if (!query || !state.pdf) {
+    s.matches = [];
+    s.pageMatches = new Map();
+    s.activeIndex = -1;
+    s.pendingActiveIndex = -1;
+    s.searching = false;
+    s.progress = 0;
+    refreshRenderedHighlights();
+    updateFindUI();
+    return;
+  }
+
+  s.searching = true;
+  s.progress = 0;
+  updateFindUI();
+
+  let index;
+  try {
+    index = await ensureSearchIndex(docToken);
+  } catch (err) {
+    if (runToken === s.runToken && docToken === state.docToken) {
+      s.searching = false;
+      s.matches = [];
+      s.pageMatches = new Map();
+      updateFindUI();
+      console.warn('[reader] 全文检索失败：', err);
+    }
+    return;
+  }
+  if (runToken !== s.runToken || docToken !== state.docToken || !index) return;
+
+  const matches = findMatches(index, query, s.caseSensitive);
+  const pageMatches = new Map();
+  matches.forEach((match, matchIndex) => {
+    let list = pageMatches.get(match.page);
+    if (!list) {
+      list = [];
+      pageMatches.set(match.page, list);
+    }
+    list.push({ match, matchIndex });
+  });
+
+  s.matches = matches;
+  s.pageMatches = pageMatches;
+  s.searching = false;
+  s.pendingActiveIndex = -1;
+  if (matches.length) {
+    setActiveMatch(0);
+  } else {
+    s.activeIndex = -1;
+    updateFindUI();
+    refreshRenderedHighlights();
+  }
+}
+
+function updateFindUI() {
+  const s = state.search;
+  const hasMatches = s.matches.length > 0;
+  if (s.searching) {
+    els.findCount.textContent = s.progress > 0 ? `搜索中 ${s.progress}/${state.totalPages}` : '搜索中…';
+  } else if (!s.query) {
+    els.findCount.textContent = '';
+  } else if (hasMatches) {
+    els.findCount.textContent = `${s.activeIndex + 1} / ${s.matches.length}`;
+  } else {
+    els.findCount.textContent = '无结果';
+  }
+  els.findPrevBtn.disabled = !hasMatches;
+  els.findNextBtn.disabled = !hasMatches;
+  els.findCaseBtn.classList.toggle('is-active', s.caseSensitive);
+  els.findCaseBtn.setAttribute('aria-pressed', String(s.caseSensitive));
+}
+
+function openFind() {
+  if (!state.pdf) return;
+  els.findBar.hidden = false;
+  els.findToggleBtn.classList.add('is-active');
+  els.findInput.focus();
+  els.findInput.select();
+  if (state.search.rawQuery && !state.search.matches.length && !state.search.searching) {
+    runSearch();
+  }
+}
+
+function closeFind() {
+  if (els.findBar.hidden) return;
+  els.findBar.hidden = true;
+  els.findToggleBtn.classList.remove('is-active');
+  clearTimeout(findTimer);
+  const s = state.search;
+  s.runToken++;
+  s.rawQuery = '';
+  s.query = '';
+  s.matches = [];
+  s.pageMatches = new Map();
+  s.activeIndex = -1;
+  s.pendingActiveIndex = -1;
+  s.searching = false;
+  s.progress = 0;
+  els.findInput.value = '';
+  refreshRenderedHighlights();
+  updateFindUI();
+}
+
+function resetSearch() {
+  closeFind();
+  const s = state.search;
+  s.runToken++;
+  s.rawQuery = '';
+  s.query = '';
+  s.matches = [];
+  s.pageMatches = new Map();
+  s.activeIndex = -1;
+  s.pendingActiveIndex = -1;
+  s.searching = false;
+  s.progress = 0;
+  s.index = null;
+  s.indexPromise = null;
+  els.findInput.value = '';
+  updateFindUI();
 }
 
 /* =========================================================
@@ -919,6 +1334,45 @@ function bindEvents() {
     if (state.pdf) commitPageInput();
   });
 
+  // 文档内关键字搜索
+  els.findToggleBtn.addEventListener('click', () => {
+    if (els.findBar.hidden) openFind();
+    else closeFind();
+  });
+  els.findCloseBtn.addEventListener('click', closeFind);
+  els.findPrevBtn.addEventListener('click', () => setActiveMatch(state.search.activeIndex - 1));
+  els.findNextBtn.addEventListener('click', () => setActiveMatch(state.search.activeIndex + 1));
+  els.findCaseBtn.addEventListener('click', () => {
+    state.search.caseSensitive = !state.search.caseSensitive;
+    updateFindUI();
+    if (state.search.rawQuery.trim()) {
+      clearTimeout(findTimer);
+      runSearch();
+    }
+  });
+  els.findInput.addEventListener('input', () => {
+    state.search.rawQuery = els.findInput.value;
+    clearTimeout(findTimer);
+    findTimer = setTimeout(runSearch, 220);
+  });
+  els.findInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      clearTimeout(findTimer);
+      const s = state.search;
+      const pendingQuery = normalizeQuery(els.findInput.value, s.caseSensitive);
+      if (s.searching || pendingQuery !== s.query || !s.matches.length) {
+        s.rawQuery = els.findInput.value;
+        runSearch();
+        return;
+      }
+      setActiveMatch(s.activeIndex + (event.shiftKey ? -1 : 1));
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      closeFind();
+    }
+  });
+
   // 重试按钮（事件委托）
   els.readerMessage.addEventListener('click', (event) => {
     const button = event.target.closest('[data-action="retry"]');
@@ -948,8 +1402,24 @@ function bindEvents() {
 
   // 键盘快捷键
   document.addEventListener('keydown', (event) => {
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      (event.key === 'f' || event.key === 'F')
+    ) {
+      if (!els.readerView.hidden && state.pdf) {
+        event.preventDefault();
+        openFind();
+      }
+      return;
+    }
     if (event.key === 'Escape' && els.sidebar.classList.contains('is-open')) {
       closeSidebar();
+      return;
+    }
+    if (event.key === 'Escape' && !els.findBar.hidden) {
+      closeFind();
       return;
     }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -965,6 +1435,11 @@ function bindEvents() {
       return;
     }
     if (!state.pdf) return;
+    if (event.key === '/') {
+      event.preventDefault();
+      openFind();
+      return;
+    }
 
     switch (event.key) {
       case 'ArrowLeft':
